@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- [Feature] Support Tutor 23 (Open edX master): the Tutor range is now
+  `tutor>=20.0.0,<24.0.0`. No code changes were needed. (by @arbirali)
 - [Bugfix] `azure` backend: `tutor k8s start` no longer fails with
   `no resource matches strategic merge patch
   "NetworkPolicy.v1.networking.k8s.io/rclonegw"`. The two gateway
