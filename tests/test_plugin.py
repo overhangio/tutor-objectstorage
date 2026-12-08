@@ -29,6 +29,7 @@ SHARED_KEYS = {
     "OBJSTORAGE_OPENEDX_LEARNING_BUCKET_NAME",
     "OBJSTORAGE_IMPORT_EXPORT_BUCKET_NAME",
     "OBJSTORAGE_DISCOVERY_BUCKET_NAME",
+    "OBJSTORAGE_LIVEDEPS_BUCKET_NAME",
     "OBJSTORAGE_QUERYSTRING_AUTH",
     # One shared generated secret for all backends, not one per backend -
     # see config.py's CREDENTIAL_OVERRIDES docstring for why.
