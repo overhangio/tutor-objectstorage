@@ -120,6 +120,11 @@ Shared across all three backends:
   the ``discovery`` plugin is enabled, otherwise empty) — also anonymously
   readable (``GetObject`` only, no listing), for the same reason as the main
   bucket.
+- ``OBJSTORAGE_LIVEDEPS_BUCKET_NAME`` (default: ``"livedeps"`` when the
+  `livedeps <https://github.com/overhangio/tutor-livedeps>`_ plugin is
+  enabled, otherwise empty) — **private** bucket for the livedeps package
+  archive. It can contain private Python packages, so it must never land in
+  the public ``OBJSTORAGE_BUCKET_NAME`` bucket.
 - ``OBJSTORAGE_QUERYSTRING_AUTH`` (default: ``true``)
 - ``OPENEDX_AWS_ACCESS_KEY`` / ``OPENEDX_AWS_SECRET_ACCESS_KEY`` — Tutor-core
   settings this plugin wires up automatically for ``rustfs``/``azure``

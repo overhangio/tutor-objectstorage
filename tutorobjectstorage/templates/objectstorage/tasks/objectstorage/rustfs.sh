@@ -18,6 +18,11 @@ rc mb --ignore-existing rustfs/{{ OBJSTORAGE_OPENEDX_LEARNING_BUCKET_NAME }}
 # Private bucket for course import/export artifacts and the block-structure
 # cache. No anonymous policy is applied below, so it stays private.
 rc mb --ignore-existing rustfs/{{ OBJSTORAGE_IMPORT_EXPORT_BUCKET_NAME }}
+{% if OBJSTORAGE_LIVEDEPS_BUCKET_NAME %}
+# Private bucket for tutor-livedeps' package archive, only when that plugin
+# is enabled. No anonymous policy is applied, so it stays private.
+rc mb --ignore-existing rustfs/{{ OBJSTORAGE_LIVEDEPS_BUCKET_NAME }}
+{% endif %}
 
 # Grant anonymous access to a bucket as GET-only (s3:GetObject), NOT the
 # `download` preset.
