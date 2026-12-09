@@ -29,6 +29,7 @@ SHARED_KEYS = {
     "OBJSTORAGE_OPENEDX_LEARNING_BUCKET_NAME",
     "OBJSTORAGE_IMPORT_EXPORT_BUCKET_NAME",
     "OBJSTORAGE_DISCOVERY_BUCKET_NAME",
+    "OBJSTORAGE_LIVEDEPS_BUCKET_NAME",
     "OBJSTORAGE_QUERYSTRING_AUTH",
     # One shared generated secret for all backends, not one per backend -
     # see config.py's CREDENTIAL_OVERRIDES docstring for why.
@@ -237,4 +238,10 @@ def test_tutor_dependency_does_not_exclude_current_tutor_releases() -> None:
     assert tutor_requirement.specifier.contains(Version("20.0.5"), prereleases=True), (
         f"tutor-objectstorage's own 'tutor' dependency ({tutor_requirement.specifier}) "
         "excludes tutor 20.0.5 (Teak) - this plugin is meant to support Teak too"
+    )
+    tutor_main = Version("23.0.0.dev0")
+    assert tutor_requirement.specifier.contains(tutor_main, prereleases=True), (
+        f"tutor-objectstorage's own 'tutor' dependency ({tutor_requirement.specifier}) "
+        "excludes Tutor 23 (master) - plugins like tutor-livedeps that require "
+        "tutor>=23.0.0.dev0 can't be installed alongside it"
     )

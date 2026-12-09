@@ -17,6 +17,9 @@ echo "  - {{ OBJSTORAGE_VIDEO_UPLOAD_BUCKET_NAME }}"
 echo "  - {{ OBJSTORAGE_GRADES_BUCKET_NAME }}"
 echo "  - {{ OBJSTORAGE_OPENEDX_LEARNING_BUCKET_NAME }}"
 echo "  - {{ OBJSTORAGE_IMPORT_EXPORT_BUCKET_NAME }} (private - course exports/imports, block-structure cache)"
+{% if OBJSTORAGE_LIVEDEPS_BUCKET_NAME %}
+echo "  - {{ OBJSTORAGE_LIVEDEPS_BUCKET_NAME }} (private - tutor-livedeps package archive)"
+{% endif %}
 {% if OBJSTORAGE_DISCOVERY_BUCKET_NAME %}
 echo "  - {{ OBJSTORAGE_DISCOVERY_BUCKET_NAME }}"
 {% endif %}
