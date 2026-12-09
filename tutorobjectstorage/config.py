@@ -34,6 +34,12 @@ SHARED_DEFAULTS: dict[str, t.Any] = {
     # patches). Created with no anonymous policy; served via signed URLs.
     "IMPORT_EXPORT_BUCKET_NAME": "openedximportexport",
     "DISCOVERY_BUCKET_NAME": "{% if 'discovery' in PLUGINS %}discoveryuploads{% endif %}",  # noqa: E501
+    # Private bucket for tutor-livedeps' package archive, only when that
+    # plugin is enabled. The archive is fetched server-side by the LMS/CMS
+    # and can contain private packages, so it must never land in the public
+    # BUCKET_NAME bucket. Created with no anonymous policy, like
+    # IMPORT_EXPORT_BUCKET_NAME.
+    "LIVEDEPS_BUCKET_NAME": "{% if 'livedeps' in PLUGINS %}livedeps{% endif %}",
     "QUERYSTRING_AUTH": True,
 }
 

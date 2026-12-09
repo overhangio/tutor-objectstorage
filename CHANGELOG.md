@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+- [Feature] Create a private `livedeps` bucket (`OBJSTORAGE_LIVEDEPS_BUCKET_NAME`)
+  when the `livedeps` plugin is enabled, so its package archive no longer has
+  to live in the public `OBJSTORAGE_BUCKET_NAME` bucket. On `external_s3`,
+  `tutor local do init` lists it with the other buckets to create. (by @arbirali)
 - [Feature] Support Tutor 23 (Open edX master): the Tutor range is now
   `tutor>=20.0.0,<24.0.0`. No code changes were needed. (by @arbirali)
 - [Bugfix] `azure` backend: `tutor k8s start` no longer fails with

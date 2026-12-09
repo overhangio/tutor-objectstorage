@@ -805,6 +805,61 @@ def test_azure_init_creates_private_import_export_bucket(
     assert f"rclone mkdir azureblob:{private_bucket}" in script
 
 
+# --- tutor-livedeps' private bucket, only when livedeps is enabled ---------
+# Overridden directly (like the discovery tests above) rather than derived
+# from PLUGINS, so these test the task scripts' own guards.
+@pytest.mark.parametrize("backend", ["rustfs", "azure", "external_s3"])
+def test_init_skips_livedeps_bucket_when_disabled(
+    base_config: dict[str, t.Any], backend: str
+) -> None:
+    from tests.conftest import render_for_backend
+
+    cfg = render_for_backend(base_config, backend, OBJSTORAGE_LIVEDEPS_BUCKET_NAME="")
+    script = tutor_env.Renderer(cfg).render_str(read_task_script(backend))
+    assert "livedeps" not in script
+
+
+def test_rustfs_init_creates_private_livedeps_bucket(
+    base_config: dict[str, t.Any],
+) -> None:
+    from tests.conftest import render_for_backend
+
+    cfg = render_for_backend(
+        base_config, "rustfs", OBJSTORAGE_LIVEDEPS_BUCKET_NAME="livedeps"
+    )
+    script = tutor_env.Renderer(cfg).render_str(read_task_script("rustfs"))
+    assert "rc mb --ignore-existing rustfs/livedeps" in script
+    # The archive can contain private packages: no anonymous policy.
+    assert "objstorage_set_public_read_only livedeps" not in script
+
+
+def test_azure_init_creates_private_livedeps_bucket(
+    base_config: dict[str, t.Any],
+) -> None:
+    from tests.conftest import render_for_backend
+
+    cfg = render_for_backend(
+        base_config, "azure", OBJSTORAGE_LIVEDEPS_BUCKET_NAME="livedeps"
+    )
+    script = tutor_env.Renderer(cfg).render_str(read_task_script("azure"))
+    assert "rclone mkdir azureblob:livedeps" in script
+    # The public gateway only serves the buckets it --include's.
+    for patch_name in ("local-docker-compose-services", "k8s-deployments"):
+        assert "/livedeps/" not in tutor_env.Renderer(cfg).patch(patch_name)
+
+
+def test_external_s3_init_lists_private_livedeps_bucket(
+    base_config: dict[str, t.Any],
+) -> None:
+    from tests.conftest import render_for_backend
+
+    cfg = render_for_backend(
+        base_config, "external_s3", OBJSTORAGE_LIVEDEPS_BUCKET_NAME="livedeps"
+    )
+    script = tutor_env.Renderer(cfg).render_str(read_task_script("external_s3"))
+    assert "livedeps (private" in script
+
+
 # --- the console-login redirect must not intercept signed requests ----------
 # RustFS's own console frontend talks straight to the bare root for its
 # signed STS/S3 calls (POST / for the login handshake, GET
