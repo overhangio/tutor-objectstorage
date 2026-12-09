@@ -238,3 +238,9 @@ def test_tutor_dependency_does_not_exclude_current_tutor_releases() -> None:
         f"tutor-objectstorage's own 'tutor' dependency ({tutor_requirement.specifier}) "
         "excludes tutor 20.0.5 (Teak) - this plugin is meant to support Teak too"
     )
+    tutor_main = Version("23.0.0.dev0")
+    assert tutor_requirement.specifier.contains(tutor_main, prereleases=True), (
+        f"tutor-objectstorage's own 'tutor' dependency ({tutor_requirement.specifier}) "
+        "excludes Tutor 23 (master) - plugins like tutor-livedeps that require "
+        "tutor>=23.0.0.dev0 can't be installed alongside it"
+    )
