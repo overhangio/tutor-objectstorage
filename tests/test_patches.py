@@ -985,3 +985,27 @@ def test_patch_names_are_real_tutor_hooks() -> None:
 def test_read_patch_resolves_every_name() -> None:
     for name in patch_names():
         read_patch(name)  # must not raise
+
+
+# --- `tutor k8s start <name>` selects resources by label --------------------
+# `tutor k8s start rustfs` runs `kubectl apply -l app.kubernetes.io/name=rustfs`.
+# An unlabelled Service is skipped, so rustfs:9000 stays unreachable until a
+# full `tutor k8s start`. The migration runbook starts rustfs on its own
+# before cutover, so every Service this plugin renders must carry the label
+# its selector matches.
+@pytest.mark.parametrize("backend", ["rustfs", "azure"])
+def test_k8s_services_carry_their_name_label(
+    backend: str, renderer_by_backend: dict[str, tutor_env.Renderer]
+) -> None:
+    services = [
+        doc
+        for doc in yaml.safe_load_all(
+            renderer_by_backend[backend].patch("k8s-services")
+        )
+        if doc and doc.get("kind") == "Service"
+    ]
+    assert services
+    for svc in services:
+        labels = svc["metadata"].get("labels") or {}
+        selector_name = svc["spec"]["selector"]["app.kubernetes.io/name"]
+        assert labels.get("app.kubernetes.io/name") == selector_name, svc["metadata"]
