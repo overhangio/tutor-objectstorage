@@ -332,6 +332,40 @@ falls. Either answer is worth recording.
 This tier costs real Azure spend and needs real credentials — run it
 deliberately, not as part of routine development.
 
+Data migration (``objectstorage-migrate``, ``objectstorage-verify``)
+--------------------------------------------------------------------
+
+Offline, in the normal test run:
+
+- ``tests/migrate/test_copier.py``: the rule table, readers, the streaming
+  diff and copy (bounded queue, SQLite destination index, capped report
+  lines), unmapped MinIO buckets, ``--verify`` (including sources edited
+  with an old mtime and objects Open edX rewrote), and the endpoint reader
+  with MinIO's millisecond-vs-second timestamps, against moto.
+- ``tests/migrate/test_preflight.py`` and ``test_commands.py``: the
+  host-side pre-flight, the rendered local and k8s jobs (mounts, endpoint,
+  ``secretKeyRef``), the compressed scripts, and the Ctrl-C/TERM/HUP
+  handling that stops and removes the local job.
+- ``tests/migrate/test_fixture_minio.py``: a real tutor-minio FS-format data
+  directory (``tests/fixtures/minio-fs-2022-03-24.tar.gz``, written by the
+  2022 MinIO image) copied end to end.
+
+Live: the CI job ``migration-rustfs`` runs ``test_fixture_minio.py``
+against a real RustFS::
+
+    docker run -d --name rustfs -p 9000:9000 \
+        -e RUSTFS_ACCESS_KEY=openedx -e RUSTFS_SECRET_KEY=test-secret-key-for-ci-only \
+        -e RUSTFS_VOLUMES=/data -e RUSTFS_ADDRESS=:9000 \
+        docker.io/rustfs/rustfs:1.0.0
+    OBJSTORAGE_MIGRATE_TEST_ENDPOINT=http://localhost:9000 \
+    OBJSTORAGE_MIGRATE_TEST_SECRET_KEY=test-secret-key-for-ci-only \
+        pytest -v tests/migrate/test_fixture_minio.py
+
+The full runbooks (local filesystem and tutor-minio instances with real
+content, Kubernetes on a minimal k3s cluster, large data, the newer ``xl``
+MinIO format) were exercised by hand following ``MIGRATING.rst``; that is
+the procedure to repeat before a release.
+
 Known failure modes
 --------------------
 

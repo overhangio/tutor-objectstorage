@@ -85,3 +85,32 @@ CREDENTIAL_OVERRIDES: list[tuple[str, str]] = [
     ("OPENEDX_AWS_ACCESS_KEY", "openedx"),
     ("OPENEDX_AWS_SECRET_ACCESS_KEY", "{{ OBJSTORAGE_AWS_SECRET_ACCESS_KEY }}"),
 ]
+
+# Migration tooling (`tutor {local,k8s} do objectstorage-migrate`), unprefixed
+# suffixes (plugin.py adds OBJSTORAGE_MIGRATE_). Paths must be config keys,
+# not CLI flags: the job's mounts are baked into the rendered compose/k8s
+# files, and Tutor's job runners accept no extra volumes.
+MIGRATE_DEFAULTS: dict[str, t.Any] = {
+    # Local source paths: absolute, or relative to the Tutor root.
+    "MEDIA_PATH": "data/openedx-media",
+    "MEDIA_PRIVATE_PATH": "data/openedx-media-private",
+    "ORA2_PATH": "data/lms/ora2",
+    "DISCOVERY_MEDIA_PATH": "data/discovery/media",
+    "MINIO_DATA_PATH": "data/minio",
+    # k8s source volumes, "<pvc>[:<subPath>]". Stock Tutor k8s keeps media
+    # inside the pods, so the filesystem ones are empty by default.
+    "K8S_MEDIA_VOLUME": "",
+    "K8S_MEDIA_PRIVATE_VOLUME": "",
+    "K8S_ORA2_VOLUME": "",
+    "K8S_DISCOVERY_MEDIA_VOLUME": "",
+    "K8S_MINIO_VOLUME": "minio",
+    # Run the job as uid 0 when source files aren't readable by `app`.
+    "RUN_AS_ROOT": False,
+    # Read from a MinIO that is still running instead of its data dir (the
+    # default path on k8s; required for xl-format data). The secret defaults
+    # to the value tutor-minio left in config.yml.
+    "MINIO_ENDPOINT": "",
+    "MINIO_SECRET_KEY": '{{ MINIO_AWS_SECRET_ACCESS_KEY | default("") }}',
+    # Operator rules, prepended to the built-in table (see MIGRATING.rst).
+    "EXTRA_RULES": [],
+}

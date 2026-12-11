@@ -36,6 +36,9 @@ dev = [
   "pytest",
   "pyyaml",
   "packaging",
+  # migration copier tests: S3 is moto's in-memory implementation
+  "boto3",
+  "moto[s3]>=5",
 ]
 
 [project.entry-points."tutor.plugin.v1"]
