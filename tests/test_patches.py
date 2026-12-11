@@ -1059,3 +1059,69 @@ def test_patch_names_are_real_tutor_hooks() -> None:
 def test_read_patch_resolves_every_name() -> None:
     for name in patch_names():
         read_patch(name)  # must not raise
+
+
+# --- xqueue must actually use S3 ------------------------------------------
+# tutor-xqueue loads xqueue's settings.py, not production.py, so setting only
+# AWS_* left default_storage on FileSystemStorage and uploads never reached
+# the bucket. Execute the rendered patch the way xqueue's settings module
+# would, once with modern settings (no DEFAULT_FILE_STORAGE) and once with
+# a legacy one, and check which backend default_storage resolves to.
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize("legacy", [False, True])
+def test_xqueue_settings_switch_default_storage_to_s3(
+    backend: str,
+    legacy: bool,
+    renderer_by_backend: dict[str, tutor_env.Renderer],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The patch imports botocore's Config, which xqueue's image has but the
+    # test environment may not: stand it in, since only the storage switch
+    # is under test.
+    import sys
+    import types
+
+    botocore = types.ModuleType("botocore")
+    botocore_client = types.ModuleType("botocore.client")
+    botocore_client.Config = lambda **kwargs: kwargs  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "botocore", botocore)
+    monkeypatch.setitem(sys.modules, "botocore.client", botocore_client)
+    source = renderer_by_backend[backend].patch("xqueue-settings")
+    namespace: dict[str, t.Any] = {}
+    if legacy:
+        namespace["DEFAULT_FILE_STORAGE"] = (
+            "django.core.files.storage.FileSystemStorage"
+        )
+    exec(compile(source, "xqueue-settings", "exec"), namespace)  # noqa: S102
+    s3 = "storages.backends.s3boto3.S3Boto3Storage"
+    if legacy:
+        assert namespace["DEFAULT_FILE_STORAGE"] == s3
+        assert "STORAGES" not in namespace
+    else:
+        assert namespace["STORAGES"]["default"]["BACKEND"] == s3
+        assert "staticfiles" in namespace["STORAGES"]
+        assert "DEFAULT_FILE_STORAGE" not in namespace
+
+
+# --- `tutor k8s start <name>` selects resources by label --------------------
+# `tutor k8s start rustfs` runs `kubectl apply -l app.kubernetes.io/name=rustfs`.
+# An unlabelled Service is skipped, so rustfs:9000 stays unreachable until a
+# full `tutor k8s start`. The migration runbook starts rustfs on its own
+# before cutover, so every Service this plugin renders must carry the label
+# its selector matches.
+@pytest.mark.parametrize("backend", ["rustfs", "azure"])
+def test_k8s_services_carry_their_name_label(
+    backend: str, renderer_by_backend: dict[str, tutor_env.Renderer]
+) -> None:
+    services = [
+        doc
+        for doc in yaml.safe_load_all(
+            renderer_by_backend[backend].patch("k8s-services")
+        )
+        if doc and doc.get("kind") == "Service"
+    ]
+    assert services
+    for svc in services:
+        labels = svc["metadata"].get("labels") or {}
+        selector_name = svc["spec"]["selector"]["app.kubernetes.io/name"]
+        assert labels.get("app.kubernetes.io/name") == selector_name, svc["metadata"]

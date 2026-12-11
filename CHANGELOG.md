@@ -12,6 +12,11 @@
   origin). The platform's own LMS/Studio/MFE origins now get the origin
   echoed back with `Access-Control-Allow-Credentials: true`; other origins
   keep `*`. `Vary: Origin` is sent on every response.
+- [Bugfix] xqueue uploads now actually go to object storage. The
+  `xqueue-settings` patches set the bucket but never switched xqueue's
+  storage backend, so submissions stayed on local disk.
+- [Bugfix] k8s: the rustfs (and azure gateway) Services are now labelled
+  with `app.kubernetes.io/name`, so `tutor k8s start rustfs` creates them.
 - [Feature] Create a private `livedeps` bucket (`OBJSTORAGE_LIVEDEPS_BUCKET_NAME`)
   when the `livedeps` plugin is enabled, so its package archive no longer has
   to live in the public `OBJSTORAGE_BUCKET_NAME` bucket. On `external_s3`,

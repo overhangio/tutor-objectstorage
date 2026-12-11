@@ -9,6 +9,24 @@ AWS_S3_ENDPOINT_URL = "{{ "https" if OBJSTORAGE_EXTERNAL_S3_USE_SSL else "http" 
 AWS_STORAGE_BUCKET_NAME = "{{ OBJSTORAGE_BUCKET_NAME }}"
 AWS_LOCATION = "xqueueuploads"
 
+# Switch xqueue's default storage to S3. Setting only the AWS_* values above
+# is not enough: tutor-xqueue loads xqueue's settings.py (not production.py,
+# where the YAML-driven backend switch lives), which leaves default_storage
+# on FileSystemStorage, so uploads would silently stay on local disk under
+# MEDIA_ROOT. Recent xqueue (Django 5.2) has no DEFAULT_FILE_STORAGE, so
+# set STORAGES; keep the legacy setting for an older xqueue that defines it.
+if "DEFAULT_FILE_STORAGE" in globals():
+    DEFAULT_FILE_STORAGE = "storages.backends.s3boto3.S3Boto3Storage"
+else:
+    STORAGES = {
+        **globals().get("STORAGES", {}),
+        "default": {"BACKEND": "storages.backends.s3boto3.S3Boto3Storage"},
+    }
+    STORAGES.setdefault(
+        "staticfiles",
+        {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    )
+
 from botocore.client import Config as BotoConfig # Importing explicitly just to be safe
 
 AWS_S3_CLIENT_CONFIG = BotoConfig(
