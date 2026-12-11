@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+- [Bugfix] Instructor Dashboard "Download Report" works with `rustfs` and
+  `azure`. The `files.` site (and, on azure, rclone itself) answered every
+  origin with `Access-Control-Allow-Origin: *`, which browsers reject for
+  the dashboard MFE's credentialed download, so it failed with "Failed to
+  download report." (it worked on tutor-minio, whose server echoes the
+  origin). The platform's own LMS/Studio/MFE origins now get the origin
+  echoed back with `Access-Control-Allow-Credentials: true`; other origins
+  keep `*`. `Vary: Origin` is sent on every response.
 - [Bugfix] xqueue uploads now actually go to object storage. The
   `xqueue-settings` patches set the bucket but never switched xqueue's
   storage backend, so submissions stayed on local disk.

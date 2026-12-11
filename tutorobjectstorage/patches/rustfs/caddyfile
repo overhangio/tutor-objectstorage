@@ -17,10 +17,30 @@
     # plumbing. Allow-Methods lists every verb the S3 API uses (not just
     # GET/HEAD) so this never has to be revisited if a future direct
     # browser upload/delete flow needs a preflight too.
-    header Access-Control-Allow-Origin *
+    #
+    # The platform's own sites get the requesting origin echoed back with
+    # Allow-Credentials, as MinIO (and so tutor-minio) always did: the
+    # Instructor Dashboard MFE downloads reports with its authenticated
+    # HTTP client (withCredentials + a USE-JWT-COOKIE header), and browsers
+    # reject `Access-Control-Allow-Origin: *` on credentialed requests
+    # ("Failed to download report."). Every other origin keeps `*` (public
+    # assets embedded elsewhere, no credentials).
+    @objstorage_platform_origin header_regexp Origin ^https?://({{ LMS_HOST|replace(".", "\\.") }}|{{ CMS_HOST|replace(".", "\\.") }}{% if MFE_HOST is defined %}|{{ MFE_HOST|replace(".", "\\.") }}{% endif %})(:[0-9]+)?$
+    header @objstorage_platform_origin {
+        Access-Control-Allow-Origin "{http.request.header.Origin}"
+        Access-Control-Allow-Credentials true
+        Access-Control-Allow-Headers "{http.request.header.Access-Control-Request-Headers}"
+    }
+    @objstorage_other_origin not header_regexp Origin ^https?://({{ LMS_HOST|replace(".", "\\.") }}|{{ CMS_HOST|replace(".", "\\.") }}{% if MFE_HOST is defined %}|{{ MFE_HOST|replace(".", "\\.") }}{% endif %})(:[0-9]+)?$
+    header @objstorage_other_origin {
+        Access-Control-Allow-Origin *
+        Access-Control-Allow-Headers *
+    }
     header Access-Control-Allow-Methods "GET, HEAD, PUT, POST, DELETE, OPTIONS"
-    header Access-Control-Allow-Headers *
     header Access-Control-Expose-Headers "Content-Range,Accept-Ranges,ETag"
+    # On every response, not only the echoed ones: otherwise a cache could
+    # hand a stored "*" response to the credentialed report download.
+    header +Vary Origin
     import proxy "rustfs:9000"
 }
 # RustFS web console.

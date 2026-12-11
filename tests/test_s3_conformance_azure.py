@@ -344,6 +344,22 @@ def test_cors_allow_origin_header_is_not_duplicated(
     )
 
 
+# The platform's own sites get the origin echoed back with credentials (the
+# Instructor Dashboard MFE downloads reports with credentials, and browsers
+# reject "*" for that). rclone itself always sends "*"; Caddy replaces it.
+def test_cors_credentialed_for_platform_origin(
+    s3: t.Any, public_host: str, bucket: str, key: str
+) -> None:
+    requests = pytest.importorskip("requests")
+    s3.put_object(Bucket=bucket, Key=key, Body=b"cors-credentials-check")
+    origin = "http://apps.local.openedx.io"
+    response = requests.get(
+        f"{public_host}/{bucket}/{key}", headers={"Origin": origin}, timeout=30
+    )
+    assert response.headers.get("Access-Control-Allow-Origin") == origin
+    assert response.headers.get("Access-Control-Allow-Credentials") == "true"
+
+
 # Confirmed live: a real CORS *preflight* (OPTIONS with
 # Access-Control-Request-Method) against a presigned URL for the
 # *private* bucket - the kind a grade report or any authenticated

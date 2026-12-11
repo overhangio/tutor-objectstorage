@@ -26,7 +26,7 @@ restart — and both are now addressed, not merely documented:
    matrix (300-350 MiB, concurrency 1 through 10, fully reversed part
    order) with zero hangs - but an upload larger than the configured limit,
    delivered in sufficiently reversed order, can still hit the same wait.
-   See [Finding 1](#finding-1-the-multipart-hang-headline).
+   See [Finding 1](#finding-1-the-multipart-hang--root-caused-and-narrowed-not-eliminated).
 
 Both were found against the backend's default target (Azurite), confirmed a
 second time against a different, independent Azure Blob Storage emulator
@@ -43,8 +43,10 @@ design review before a line of code was written, and including a full live
 re-verification through the real Caddy container when this backend was
 folded into this unified plugin. CORS is the one exception: it did *not*
 work correctly once built, in two distinct ways not caught until a later
-audit — see [Finding 7](#finding-7-two-distinct-cors-bugs-in-the-caddy-level-fix-fixed),
-now fixed. That makes Finding 1 more significant, not less: this is a
+audit — see [Finding 7](#finding-7-two-distinct-cors-bugs-in-the-caddy-level-fix-fixed) —
+plus a third, shared with `rustfs`, found during the MinIO migration
+testing — see [Finding 8](#finding-8-a-wildcard-origin-breaks-credentialed-downloads-on-both-backends-fixed);
+all now fixed. That makes Finding 1 more significant, not less: this is a
 careful implementation of the idea, and the idea still
 breaks on contact with a real multipart upload pattern.
 
@@ -129,7 +131,9 @@ folded into the unified `tutor-objectstorage` plugin:
   and a real preflight against a private bucket's presigned URL. This was
   not true when this document first shipped — see
   [Finding 7](#finding-7-two-distinct-cors-bugs-in-the-caddy-level-fix-fixed)
-  for what was actually wrong and how it was fixed.
+  for what was actually wrong and how it was fixed, and
+  [Finding 8](#finding-8-a-wildcard-origin-breaks-credentialed-downloads-on-both-backends-fixed)
+  for the credentialed request the Instructor Dashboard makes.
 - **Concurrent-GET latency does not scale with client count** — the
   regression guard for a real, previously-shipped rclone bug (a lock held for
   an entire HTTP transaction, serializing every other client, fixed in
@@ -577,7 +581,8 @@ set, and no longer adds its own headers to the non-`OPTIONS` path at all,
 trusting rclone's own, already-correct native output instead. Re-verified
 live after the fix: a real cross-origin `fetch()` (both a simple request
 and one forced to preflight with a custom header) against a presigned
-grade-report URL now succeeds; `curl` shows exactly one
+grade-report URL now succeeds (without credentials: see Finding 8 for the
+credentialed request the Instructor Dashboard MFE actually makes); `curl` shows exactly one
 `Access-Control-Allow-Origin` value on the real `GET` and a clean `204` on
 the `OPTIONS` preflight; the full pre-existing live conformance suite —
 the anonymous public/private split, every generic S3 verb, Range
@@ -589,6 +594,49 @@ offline `test_patches.py` check guard both bugs specifically — each
 confirmed red against the pre-fix Caddyfile and green after, the same
 red/green discipline Finding 5's fix used.
 
+### Finding 8: a wildcard origin breaks credentialed downloads, on both backends (fixed)
+
+Findings 6 and 7 fixed CORS for a plain cross-origin `fetch()`. The
+Instructor Dashboard MFE doesn't make that request: its "Download Report"
+button fetches the presigned report URL through Open edX's authenticated
+HTTP client (`withCredentials` plus a `USE-JWT-COOKIE` header) and saves
+the result as a blob. Browsers reject `Access-Control-Allow-Origin: *` for
+any credentialed request, and treat `Access-Control-Allow-Headers: *`
+literally in that case, so the button failed with "Failed to download
+report." on both backends — while the presigned URL itself served the CSV
+fine to a plain `fetch()`.
+
+**Confirmed live**, on a `tutor-minio` instance migrated to `rustfs`: the
+button worked on MinIO (whose server echoes the request's `Origin` with
+`Access-Control-Allow-Credentials: true`, checked against the
+`RELEASE.2022-03-24` image) and failed after the switch. For `azure`,
+confirmed against the real `rclone/rclone:1.75.1` image: rclone answers
+every GET, on the public and the authenticated gateway alike, with a fixed
+`Access-Control-Allow-Origin: *` and no `Allow-Credentials`, and this
+plugin's OPTIONS handler (Finding 7) answered `*` too.
+
+**Fixed**, at the Caddy layer, for the platform's own sites only (LMS,
+Studio, MFE hosts, matched by an anchored regex, so look-alike hosts don't
+match): the request's origin is echoed with
+`Access-Control-Allow-Credentials: true`, the allowed headers are the
+requested ones (`rustfs`) or an explicit list including `USE-JWT-COOKIE`
+(`azure`), and `Vary: Origin` is added. Every other origin keeps `*`
+without credentials. On `azure`, a Caddy `map` computes the values and
+`header_down` *replaces* rclone's own `Allow-Origin` on real responses
+(one value, no duplicate — Finding 7's trap), while the OPTIONS handler
+uses the same map. A gotcha found on the way: Caddy's `map` doesn't expand
+placeholders in its outputs, so the origin comes from a regex capture
+(`${1}`), not `{http.request.header.Origin}`.
+
+Re-verified live: the real "Download Report" button downloads the CSV on
+`rustfs`; for `azure`, real Caddy + rclone containers return exactly one,
+correct value for public and private (presigned) GETs and for preflights,
+and `*` for foreign and look-alike origins; the CI live suite
+(`tests/test_s3_conformance_azure.py`, now with a credentialed-origin test
+and `tests/Caddyfile.ci` mirroring the fix) passes. The `external_s3`
+backend has no proxy of its own: its README section now says the bucket's
+CORS policy must list each site explicitly rather than `*`.
+
 ## azure backend vs. rustfs backend
 
 | | `azure` backend | `rustfs` backend |
@@ -599,7 +647,7 @@ red/green discipline Finding 5's fix used.
 | Multipart upload (out-of-order parts) | Narrowed, not eliminated: hangs past `OBJSTORAGE_AZURE_MULTIPART_BUFFER_LIMIT` (default 2GiB, was rclone's 256MiB); see Finding 1 | No equivalent risk — no translation layer |
 | Listing an empty prefix (`listdir`/`ListObjectsV2` + `Delimiter`) | Fixed (`--dir-cache-time=10ms`); see Finding 5 | No equivalent risk — no translation layer |
 | Bucket-level anonymous read | Requires a second process + proxy routing | One native command |
-| CORS | Real GET/HEAD/PUT response is native (rclone's own headers); only the OPTIONS preflight is answered at the proxy layer — see Finding 7 | Can do it natively (`rc bucket cors`), but does not by default — this plugin fixes it at the proxy layer for every request, preflight and real response alike; see Finding 6 |
+| CORS | rclone's own headers on real responses, except `Allow-Origin`, which Caddy replaces with the echoed origin (plus `Allow-Credentials`) for the platform's own sites; the OPTIONS preflight is answered at the proxy layer — see Findings 7 and 8 | Can do it natively (`rc bucket cors`), but does not by default — this plugin sets it at the proxy layer for every request, with credentials for the platform's own sites; see Findings 6 and 8 |
 | Local disk / non-root chown dance | None — stateless, no local volume | Required on fresh Linux installs |
 | Kubernetes PVC | None needed | Required |
 | Web console | None (use Azure Portal/Storage Explorer) | Built in |
@@ -621,6 +669,11 @@ Azure costs — that needs explicit sign-off and credentials from whoever
 evaluates this backend further. Until that run happens, treat Finding 1 (and
 its fix) as confirmed-against-Azurite and presumed-but-unconfirmed against
 real Azure.
+
+**The credentialed-CORS fix on a full `azure` Open edX stack.** Finding 8
+was verified for `azure` through real Caddy and rclone containers and the
+CI live suite, not by clicking "Download Report" on a complete `azure`
+deployment.
 
 ## Recommendation
 

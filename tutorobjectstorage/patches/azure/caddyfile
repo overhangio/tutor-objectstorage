@@ -57,6 +57,20 @@
 # It does not have HTTP ok status"). Fixed by answering every OPTIONS
 # request directly at Caddy, before either rclone gateway ever sees it.
 #
+# Credentialed CORS for the platform's own sites (confirmed live with the
+# real rclone image): rclone answers every GET with a fixed
+# "Access-Control-Allow-Origin: *" and no Allow-Credentials, and the
+# preflight below used "*" too. Browsers reject both for a credentialed
+# request, which is how the Instructor Dashboard MFE downloads grade
+# reports (withCredentials + USE-JWT-COOKIE) - "Failed to download
+# report." The `map` picks, per request, the echoed origin (a regex
+# capture: `map` outputs don't expand placeholders, confirmed live) +
+# credentials for LMS/Studio/MFE origins and "*" for everyone else; the
+# preflight uses
+# it directly and `header_down` replaces rclone's own value on real
+# responses (header_down replaces cleanly; a site-level `header` would
+# duplicate it, see above).
+#
 # The discovery-bucket clause in the path matcher is conditional on
 # purpose. OBJSTORAGE_DISCOVERY_BUCKET_NAME renders to an empty string when
 # the `discovery` plugin is disabled, and an *unguarded* second path token
@@ -79,14 +93,21 @@
     }
     encode gzip
 
+    map {http.request.header.Origin} {objstorage_cors_origin} {objstorage_cors_credentials} {objstorage_cors_headers} {
+        ~^(https?://({{ LMS_HOST|replace(".", "\\.") }}|{{ CMS_HOST|replace(".", "\\.") }}{% if MFE_HOST is defined %}|{{ MFE_HOST|replace(".", "\\.") }}{% endif %})(:[0-9]+)?)$ "${1}" "true" "Accept, Accept-Language, Authorization, Content-Type, Range, USE-JWT-COOKIE, X-CSRFToken, X-Requested-With"
+        default "*" "false" "*"
+    }
+
     @cors_preflight {
         method OPTIONS
     }
     handle @cors_preflight {
-        header Access-Control-Allow-Origin *
+        header Access-Control-Allow-Origin {objstorage_cors_origin}
+        header Access-Control-Allow-Credentials {objstorage_cors_credentials}
         header Access-Control-Allow-Methods "GET, HEAD, PUT, POST, DELETE, OPTIONS"
-        header Access-Control-Allow-Headers *
+        header Access-Control-Allow-Headers {objstorage_cors_headers}
         header Access-Control-Max-Age 86400
+        header Vary Origin
         respond 204
     }
 
@@ -98,12 +119,18 @@
         reverse_proxy rclonegw-public:9000 {
             header_up X-Forwarded-Port 80
             header_down Access-Control-Expose-Headers "Content-Range,Accept-Ranges,ETag"
+            header_down Access-Control-Allow-Origin {objstorage_cors_origin}
+            header_down Access-Control-Allow-Credentials {objstorage_cors_credentials}
+            header_down Vary Origin
         }
     }
     handle {
         reverse_proxy rclonegw:9000 {
             header_up X-Forwarded-Port 80
             header_down Access-Control-Expose-Headers "Content-Range,Accept-Ranges,ETag"
+            header_down Access-Control-Allow-Origin {objstorage_cors_origin}
+            header_down Access-Control-Allow-Credentials {objstorage_cors_credentials}
+            header_down Vary Origin
         }
     }
 }

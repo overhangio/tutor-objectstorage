@@ -13,14 +13,23 @@
 # have run against the *pre-fix* routing in CI and failed there even
 # after the real plugin template was fixed.
 :80 {
+    # Platform origins: Tutor's default local hosts (the real patch renders
+    # LMS_HOST/CMS_HOST/MFE_HOST here).
+    map {http.request.header.Origin} {objstorage_cors_origin} {objstorage_cors_credentials} {objstorage_cors_headers} {
+        ~^(https?://(local\.openedx\.io|studio\.local\.openedx\.io|apps\.local\.openedx\.io)(:[0-9]+)?)$ "${1}" "true" "Accept, Accept-Language, Authorization, Content-Type, Range, USE-JWT-COOKIE, X-CSRFToken, X-Requested-With"
+        default "*" "false" "*"
+    }
+
     @cors_preflight {
         method OPTIONS
     }
     handle @cors_preflight {
-        header Access-Control-Allow-Origin *
+        header Access-Control-Allow-Origin {objstorage_cors_origin}
+        header Access-Control-Allow-Credentials {objstorage_cors_credentials}
         header Access-Control-Allow-Methods "GET, HEAD, PUT, POST, DELETE, OPTIONS"
-        header Access-Control-Allow-Headers *
+        header Access-Control-Allow-Headers {objstorage_cors_headers}
         header Access-Control-Max-Age 86400
+        header Vary Origin
         respond 204
     }
 
@@ -31,11 +40,17 @@
     handle @public_read {
         reverse_proxy rclonegw-public:9000 {
             header_down Access-Control-Expose-Headers "Content-Range,Accept-Ranges,ETag"
+            header_down Access-Control-Allow-Origin {objstorage_cors_origin}
+            header_down Access-Control-Allow-Credentials {objstorage_cors_credentials}
+            header_down Vary Origin
         }
     }
     handle {
         reverse_proxy rclonegw:9000 {
             header_down Access-Control-Expose-Headers "Content-Range,Accept-Ranges,ETag"
+            header_down Access-Control-Allow-Origin {objstorage_cors_origin}
+            header_down Access-Control-Allow-Credentials {objstorage_cors_credentials}
+            header_down Vary Origin
         }
     }
 }
