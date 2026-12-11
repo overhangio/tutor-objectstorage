@@ -273,23 +273,6 @@ S3) that allows your Open edX host(s) as an origin. The ``rustfs`` and
 ``azure`` backends both set this up for you automatically, because this
 plugin controls their infrastructure; it cannot do the same here.
 
-List each site **explicitly** (LMS, Studio and the MFE host, with their
-scheme), not ``"*"``: the Instructor Dashboard downloads reports with
-credentials, and browsers reject a wildcard origin for that ("Failed to
-download report."). For AWS S3, for example::
-
-    {"CORSRules": [{
-        "AllowedOrigins": ["https://lms.example.com", "https://studio.lms.example.com",
-                           "https://apps.lms.example.com"],
-        "AllowedMethods": ["GET", "HEAD"],
-        "AllowedHeaders": ["*"],
-        "ExposeHeaders": ["ETag", "Content-Range", "Accept-Ranges"],
-        "MaxAgeSeconds": 3600}]}
-
-S3 answers a listed origin with that origin and
-``Access-Control-Allow-Credentials: true``, which is what the browser
-needs.
-
 DNS records
 -----------
 

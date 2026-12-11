@@ -28,14 +28,6 @@
   MIGRATING.rst is rewritten around it, including supported versions
   (tutor-minio v20–v22; migrate before Tutor 23) and the Caddy recreate the
   local switch needs.
-- [Bugfix] Instructor Dashboard "Download Report" works with `rustfs` and
-  `azure`. The `files.` site (and, on azure, rclone itself) answered every
-  origin with `Access-Control-Allow-Origin: *`,
-  which browsers reject for the dashboard MFE's credentialed download, so it
-  failed with "Failed to download report." (it worked on tutor-minio, whose
-  server echoes the origin). The platform's own LMS/Studio/MFE origins now
-  get the origin echoed back with `Access-Control-Allow-Credentials: true`;
-  other origins keep `*`.
 - [Security] The rustfs credentials no longer appear in plain text in job
   command lines or Kubernetes specs. The bucket-init script reads them from
   its environment, and on Kubernetes the rustfs Deployment and every
@@ -43,11 +35,6 @@
   `objectstorage-credentials-<hash>` Secret through `secretKeyRef`
   (previously visible with `kubectl get job -o yaml`). A credential change
   rolls rustfs, and every `tutor k8s do` job applies the Secret first.
-- [Bugfix] xqueue uploads now actually go to object storage. The
-  `xqueue-settings` patches set the bucket but never switched xqueue's
-  storage backend, so submissions stayed on local disk.
-- [Bugfix] k8s: the rustfs (and azure gateway) Services are now labelled
-  with `app.kubernetes.io/name`, so `tutor k8s start rustfs` creates them.
 - [Docs] README: install from Git until the first PyPI release.
 - [Feature] Create a private `livedeps` bucket (`OBJSTORAGE_LIVEDEPS_BUCKET_NAME`)
   when the `livedeps` plugin is enabled, so its package archive no longer has
