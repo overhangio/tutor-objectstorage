@@ -36,6 +36,19 @@
   (previously visible with `kubectl get job -o yaml`). A credential change
   rolls rustfs, and every `tutor k8s do` job applies the Secret first.
 - [Docs] README: install from Git until the first PyPI release.
+- [Bugfix] Instructor Dashboard "Download Report" works with `rustfs` and
+  `azure`. The `files.` site (and, on azure, rclone itself) answered every
+  origin with `Access-Control-Allow-Origin: *`, which browsers reject for
+  the dashboard MFE's credentialed download, so it failed with "Failed to
+  download report." (it worked on tutor-minio, whose server echoes the
+  origin). The platform's own LMS/Studio/MFE origins now get the origin
+  echoed back with `Access-Control-Allow-Credentials: true`; other origins
+  keep `*`. `Vary: Origin` is sent on every response.
+- [Bugfix] xqueue uploads now actually go to object storage. The
+  `xqueue-settings` patches set the bucket but never switched xqueue's
+  storage backend, so submissions stayed on local disk.
+- [Bugfix] k8s: the rustfs (and azure gateway) Services are now labelled
+  with `app.kubernetes.io/name`, so `tutor k8s start rustfs` creates them.
 - [Feature] Create a private `livedeps` bucket (`OBJSTORAGE_LIVEDEPS_BUCKET_NAME`)
   when the `livedeps` plugin is enabled, so its package archive no longer has
   to live in the public `OBJSTORAGE_BUCKET_NAME` bucket. On `external_s3`,

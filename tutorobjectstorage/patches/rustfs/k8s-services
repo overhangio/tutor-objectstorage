@@ -4,6 +4,12 @@ apiVersion: v1
 kind: Service
 metadata:
   name: rustfs
+  # Without this label, `tutor k8s start rustfs` (which applies
+  # `-l app.kubernetes.io/name=rustfs`) creates the Deployment but not this
+  # Service, so `rustfs:9000` is unreachable until a full `tutor k8s start`.
+  # The migration runbook starts rustfs on its own before cutover.
+  labels:
+    app.kubernetes.io/name: rustfs
 spec:
   type: NodePort
   ports:
