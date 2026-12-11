@@ -935,6 +935,80 @@ def test_rustfs_caddyfile_sets_cors_headers_on_s3_api(
     assert "Access-Control-Allow-Headers" in s3_api_block
 
 
+# --- credentialed CORS for the platform's own sites --------------------------
+# Confirmed live after a tutor-minio -> rustfs migration: the Instructor
+# Dashboard MFE fetches grade reports with its authenticated HTTP client
+# (withCredentials), and browsers reject `Access-Control-Allow-Origin: *`
+# on credentialed requests, so "Download Report" failed. MinIO echoes the
+# origin with Allow-Credentials, so it worked before the migration.
+def test_rustfs_caddyfile_allows_credentialed_cors_for_platform_hosts(
+    base_config: dict[str, t.Any],
+) -> None:
+    from tests.conftest import render_for_backend
+
+    cfg = render_for_backend(base_config, "rustfs")
+    caddy = tutor_env.Renderer(cfg).patch("caddyfile")
+    s3_api_block = caddy.split("# RustFS web console.")[0]
+
+    match = re.search(
+        r"@objstorage_platform_origin header_regexp Origin (\S+)", s3_api_block
+    )
+    assert match, "no matcher for the platform's own origins"
+    pattern = re.compile(match.group(1))
+    lms, cms = cfg["LMS_HOST"], cfg["CMS_HOST"]
+    for origin in (f"http://{lms}", f"https://{cms}", f"http://{lms}:8000"):
+        assert pattern.match(origin), origin
+    for origin in ("https://example.com", f"https://{lms}.evil.com", f"https://x{lms}"):
+        assert not pattern.match(origin), origin
+    platform = s3_api_block.split("header @objstorage_platform_origin {", 1)[1]
+    platform = platform.split("\n    }", 1)[0]
+    assert 'Access-Control-Allow-Origin "{http.request.header.Origin}"' in platform
+    assert "Access-Control-Allow-Credentials true" in platform
+    # Vary on every response, so a cached "*" isn't reused for credentials.
+    assert "\n    header +Vary Origin\n" in s3_api_block
+    # Everyone else keeps the wildcard (and never gets credentials).
+    other = s3_api_block.split("header @objstorage_other_origin {", 1)[1]
+    other = other.split("\n    }", 1)[0]
+    assert "Access-Control-Allow-Origin *" in other
+    assert "Credentials" not in other
+
+
+def test_azure_caddyfile_allows_credentialed_cors_for_platform_hosts(
+    base_config: dict[str, t.Any],
+) -> None:
+    """Same bug as rustfs, confirmed live with the real rclone image: rclone
+    answers GETs with a fixed `Allow-Origin: *`, and the preflight used `*`.
+    A `map` echoes the platform's own origins (a regex capture: map outputs
+    don't expand placeholders) and header_down replaces rclone's value."""
+    from tests.conftest import render_for_backend
+
+    cfg = render_for_backend(base_config, "azure")
+    caddy = tutor_env.Renderer(cfg).patch("caddyfile")
+
+    match = re.search(r"\n\s*~(\^\S+\$) \"\$\{1\}\" \"true\"", caddy)
+    assert match, "no map entry echoing the platform's own origins"
+    assert "{http.request" not in match.group(0), "map outputs aren't expanded"
+    pattern = re.compile(match.group(1))
+    lms, cms = cfg["LMS_HOST"], cfg["CMS_HOST"]
+    for origin in (f"http://{lms}", f"https://{cms}", f"http://{lms}:8000"):
+        assert pattern.match(origin), origin
+    for origin in ("https://example.com", f"https://{lms}.evil.com", f"https://x{lms}"):
+        assert not pattern.match(origin), origin
+    assert 'default "*" "false" "*"' in caddy
+    assert (
+        caddy.count("header_down Access-Control-Allow-Origin {objstorage_cors_origin}")
+        == 2
+    )
+    assert caddy.count("header_down Access-Control-Allow-Credentials") == 2
+    preflight = caddy.split("handle @cors_preflight {", 1)[1].split("\n    }", 1)[0]
+    assert "header Access-Control-Allow-Origin {objstorage_cors_origin}" in preflight
+    assert (
+        "header Access-Control-Allow-Credentials {objstorage_cors_credentials}"
+        in preflight
+    )
+    assert "USE-JWT-COOKIE" in caddy
+
+
 # --- hook-name validity ------------------------------------------------------
 # Confirmed load-bearing by tutor-rclone-gateway's own development history:
 # this is the test that would have caught `k8s-networkpolicy` (a

@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+- [Bugfix] Instructor Dashboard "Download Report" works with `rustfs` and
+  `azure`. The `files.` site (and, on azure, rclone itself) answered every
+  origin with `Access-Control-Allow-Origin: *`, which browsers reject for
+  the dashboard MFE's credentialed download, so it failed with "Failed to
+  download report." (it worked on tutor-minio, whose server echoes the
+  origin). The platform's own LMS/Studio/MFE origins now get the origin
+  echoed back with `Access-Control-Allow-Credentials: true`; other origins
+  keep `*`. `Vary: Origin` is sent on every response.
 - [Feature] Create a private `livedeps` bucket (`OBJSTORAGE_LIVEDEPS_BUCKET_NAME`)
   when the `livedeps` plugin is enabled, so its package archive no longer has
   to live in the public `OBJSTORAGE_BUCKET_NAME` bucket. On `external_s3`,
