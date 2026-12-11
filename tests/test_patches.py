@@ -996,8 +996,22 @@ def test_read_patch_resolves_every_name() -> None:
 @pytest.mark.parametrize("backend", BACKENDS)
 @pytest.mark.parametrize("legacy", [False, True])
 def test_xqueue_settings_switch_default_storage_to_s3(
-    backend: str, legacy: bool, renderer_by_backend: dict[str, tutor_env.Renderer]
+    backend: str,
+    legacy: bool,
+    renderer_by_backend: dict[str, tutor_env.Renderer],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The patch imports botocore's Config, which xqueue's image has but the
+    # test environment may not: stand it in, since only the storage switch
+    # is under test.
+    import sys
+    import types
+
+    botocore = types.ModuleType("botocore")
+    botocore_client = types.ModuleType("botocore.client")
+    botocore_client.Config = lambda **kwargs: kwargs  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "botocore", botocore)
+    monkeypatch.setitem(sys.modules, "botocore.client", botocore_client)
     source = renderer_by_backend[backend].patch("xqueue-settings")
     namespace: dict[str, t.Any] = {}
     if legacy:
