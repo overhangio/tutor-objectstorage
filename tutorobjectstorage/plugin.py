@@ -11,6 +11,7 @@ from tutor.__about__ import __version_suffix__
 
 from . import backends, config
 from .__about__ import __version__
+from .migrate import commands as migrate_commands
 
 # Handle version suffix in main mode, just like tutor core
 if __version_suffix__:
@@ -53,6 +54,10 @@ tutor_hooks.Filters.CONFIG_DEFAULTS.add_items(
         ("OBJSTORAGE_VERSION", __version__),
     ]
     + [(f"OBJSTORAGE_{key}", value) for key, value in config.SHARED_DEFAULTS.items()]
+    + [
+        (f"OBJSTORAGE_MIGRATE_{key}", value)
+        for key, value in config.MIGRATE_DEFAULTS.items()
+    ]
 )
 tutor_hooks.Filters.CONFIG_UNIQUE.add_items(
     [(f"OBJSTORAGE_{key}", value) for key, value in config.SHARED_UNIQUE.items()]
@@ -102,6 +107,27 @@ for backend in backends.ALL:
             (config.INIT_SERVICE_NAME, script_path.read_text(encoding="utf-8")),
             priority=tutor_hooks.priorities.HIGH,
         )
+
+# --- migration tooling: `tutor {local,k8s} do objectstorage-migrate` --------
+# Tutor types this filter as plain callables but iterates click.Commands
+# (core registers its own do-commands the same way).
+tutor_hooks.Filters.CLI_DO_COMMANDS.add_items(
+    migrate_commands.COMMANDS  # type: ignore[arg-type]
+)
+
+
+@tutor_hooks.Actions.DO_JOB.add()
+def apply_credentials_before_k8s_jobs(
+    _job_name: str, *_args: t.Any, **_kwargs: t.Any
+) -> None:
+    """On k8s, apply the rustfs credentials Secret before any `do` job.
+
+    The init Job and the migrate Jobs read it through secretKeyRef. Without
+    this, `tutor k8s do init` run before a `tutor k8s start` (or after a
+    plugin upgrade) would wait forever on a pod that can't start.
+    """
+    migrate_commands.apply_credentials_secret_if_k8s()
+
 
 # Add the "templates" folder as a template root
 tutor_hooks.Filters.ENV_TEMPLATE_ROOTS.add_item(str(PKG / "templates"))

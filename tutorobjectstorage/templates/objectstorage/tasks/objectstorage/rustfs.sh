@@ -8,7 +8,11 @@
 #
 # This task is idempotent: `rc mb --ignore-existing` and `rc anonymous
 # set` can both be re-run safely.
-rc alias set rustfs http://rustfs:9000 {{ OPENEDX_AWS_ACCESS_KEY }} {{ OPENEDX_AWS_SECRET_ACCESS_KEY }}
+#
+# The credentials come from the job's environment (a k8s Secret, or the
+# compose service's environment), so they never appear in the rendered
+# script, `tutor ... do` output, `ps`, or `kubectl get job -o yaml`.
+rc alias set rustfs http://rustfs:9000 "$OBJSTORAGE_RUSTFS_ACCESS_KEY" "$OBJSTORAGE_RUSTFS_SECRET_KEY"
 
 rc mb --ignore-existing rustfs/{{ OBJSTORAGE_BUCKET_NAME }}
 rc mb --ignore-existing rustfs/{{ OBJSTORAGE_FILE_UPLOAD_BUCKET_NAME }}

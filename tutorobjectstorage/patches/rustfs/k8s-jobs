@@ -18,4 +18,98 @@ spec:
         - name: objectstorage
           image: {{ OBJSTORAGE_RUSTFS_RC_DOCKER_IMAGE }}
           command: []
+          env:
+            - name: OBJSTORAGE_RUSTFS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: objectstorage-credentials
+                  key: access-key
+            - name: OBJSTORAGE_RUSTFS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: objectstorage-credentials
+                  key: secret-key
+# Migration Jobs (`tutor k8s do objectstorage-migrate --from filesystem|minio`).
+# The copier runs in the Open edX image (already on every node) and reads
+# read-only PVC mounts given as "<pvc>[:<subPath>]". The minio Job mounts no
+# PVC when OBJSTORAGE_MIGRATE_MINIO_ENDPOINT is set: it reads through the old
+# minio Service instead, so it never competes with the running minio pod for
+# a ReadWriteOnce volume.
+{%- macro objstorage_mounts(sources) %}
+{%- for name, value in sources if value %}
+            - name: src-{{ name }}
+              mountPath: /src/{{ name }}
+              readOnly: true
+              {%- if ":" in value %}
+              subPath: "{{ value.split(":", 1)[1] }}"
+              {%- endif %}
+{%- endfor %}
+{%- endmacro %}
+{%- macro objstorage_volumes(sources) %}
+{%- for name, value in sources if value %}
+        - name: src-{{ name }}
+          persistentVolumeClaim:
+            claimName: "{{ value.split(":", 1)[0] }}"
+            readOnly: true
+{%- endfor %}
+{%- endmacro %}
+{%- macro objstorage_migrate_job(source, sources, minio_env) %}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: objectstorage-migrate-{{ source }}-job
+  labels:
+    app.kubernetes.io/component: job
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      {%- if OBJSTORAGE_MIGRATE_RUN_AS_ROOT %}
+      securityContext:
+        runAsUser: 0
+      {%- endif %}
+      containers:
+        - name: objectstorage-migrate-{{ source }}
+          image: {{ DOCKER_IMAGE_OPENEDX }}
+          command: []
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: objectstorage-credentials
+                  key: access-key
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: objectstorage-credentials
+                  key: secret-key
+            {%- if minio_env %}
+            - name: OBJSTORAGE_MIGRATE_MINIO_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: objectstorage-credentials
+                  key: access-key
+            - name: OBJSTORAGE_MIGRATE_MINIO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: objectstorage-credentials
+                  key: migrate-minio-secret-key
+            {%- endif %}
+          {%- if sources | selectattr(1) | list %}
+          volumeMounts:{{ objstorage_mounts(sources) }}
+          {%- endif %}
+      {%- if sources | selectattr(1) | list %}
+      volumes:{{ objstorage_volumes(sources) }}
+      {%- endif %}
+{%- endmacro %}
+{{ objstorage_migrate_job("filesystem", [
+    ("media", OBJSTORAGE_MIGRATE_K8S_MEDIA_VOLUME),
+    ("media-private", OBJSTORAGE_MIGRATE_K8S_MEDIA_PRIVATE_VOLUME),
+    ("ora2", OBJSTORAGE_MIGRATE_K8S_ORA2_VOLUME),
+    ("discovery", OBJSTORAGE_MIGRATE_K8S_DISCOVERY_MEDIA_VOLUME if OBJSTORAGE_DISCOVERY_BUCKET_NAME else ""),
+], false) }}
+{{ objstorage_migrate_job("minio", [
+    ("minio", "" if OBJSTORAGE_MIGRATE_MINIO_ENDPOINT else OBJSTORAGE_MIGRATE_K8S_MINIO_VOLUME),
+], OBJSTORAGE_MIGRATE_MINIO_ENDPOINT) }}
 {% endif %}

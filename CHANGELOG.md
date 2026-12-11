@@ -4,6 +4,51 @@
 
 ## Unreleased
 
+- [Feature] Migration tooling: `tutor local|k8s do objectstorage-migrate
+  --from filesystem|minio` copies existing files into the `rustfs` backend,
+  and `tutor local|k8s do objectstorage-verify` checks them afterwards
+  through Open edX's real storages. The copy runs in the Open edX image,
+  reads tutor-minio's FS-mode data directory directly (no MinIO image
+  needed) or a running MinIO through `OBJSTORAGE_MIGRATE_MINIO_ENDPOINT`,
+  routes each file with a rule table that mirrors this plugin's settings
+  (course exports go to the private bucket; caches, temporary imports, the
+  livedeps archive and one-shot PII CSVs are skipped), copies only new or
+  changed files, and never modifies the source. A pre-flight check catches
+  the secret and config carry-over mistakes before anything is copied.
+  Source paths and k8s volumes are configurable with `OBJSTORAGE_MIGRATE_*`.
+  The copy streams (memory stays flat for millions of files: the
+  destination listing goes to a temporary SQLite file), MinIO buckets that
+  match no configured bucket are copied into private same-name buckets, and
+  Ctrl-C, a closed terminal or a killed `tutor` process stops and removes
+  the local copy job. MinIO data in the newer `xl` format is read through
+  a running MinIO server. `--verify-only` compares without copying, which
+  is the safe check after the switch (a copy run would bring back files
+  Open edX deleted since). `objectstorage-verify` runs the LMS and CMS
+  checks in one job, so both always run.
+  MIGRATING.rst is rewritten around it, including supported versions
+  (tutor-minio v20–v22; migrate before Tutor 23) and the Caddy recreate the
+  local switch needs.
+- [Bugfix] Instructor Dashboard "Download Report" works with `rustfs` and
+  `azure`. The `files.` site (and, on azure, rclone itself) answered every
+  origin with `Access-Control-Allow-Origin: *`,
+  which browsers reject for the dashboard MFE's credentialed download, so it
+  failed with "Failed to download report." (it worked on tutor-minio, whose
+  server echoes the origin). The platform's own LMS/Studio/MFE origins now
+  get the origin echoed back with `Access-Control-Allow-Credentials: true`;
+  other origins keep `*`.
+- [Security] The rustfs credentials no longer appear in plain text in job
+  command lines or Kubernetes specs. The bucket-init script reads them from
+  its environment, and on Kubernetes the rustfs Deployment and every
+  objectstorage Job take them from a Kustomize-generated
+  `objectstorage-credentials-<hash>` Secret through `secretKeyRef`
+  (previously visible with `kubectl get job -o yaml`). A credential change
+  rolls rustfs, and every `tutor k8s do` job applies the Secret first.
+- [Bugfix] xqueue uploads now actually go to object storage. The
+  `xqueue-settings` patches set the bucket but never switched xqueue's
+  storage backend, so submissions stayed on local disk.
+- [Bugfix] k8s: the rustfs (and azure gateway) Services are now labelled
+  with `app.kubernetes.io/name`, so `tutor k8s start rustfs` creates them.
+- [Docs] README: install from Git until the first PyPI release.
 - [Feature] Create a private `livedeps` bucket (`OBJSTORAGE_LIVEDEPS_BUCKET_NAME`)
   when the `livedeps` plugin is enabled, so its package archive no longer has
   to live in the public `OBJSTORAGE_BUCKET_NAME` bucket. On `external_s3`,

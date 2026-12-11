@@ -11,4 +11,48 @@ objectstorage-job:
   image: {{ OBJSTORAGE_RUSTFS_RC_DOCKER_IMAGE }}
   entrypoint: []
   depends_on: ["rustfs"]
+  environment:
+    OBJSTORAGE_RUSTFS_ACCESS_KEY: "{{ OPENEDX_AWS_ACCESS_KEY }}"
+    OBJSTORAGE_RUSTFS_SECRET_KEY: "{{ OPENEDX_AWS_SECRET_ACCESS_KEY }}"
+
+# Migration jobs (`tutor local do objectstorage-migrate --from filesystem|minio`).
+# They run the copier in the Open edX image (already on the host: no new image
+# to pull) and read the source through read-only bind mounts. One job per
+# source, so running one never bind-mounts (and so never auto-creates) the
+# other's paths. Paths are absolute, or relative to the Tutor root.
+{% macro objstorage_src(path) %}{{ path if path.startswith("/") else "../../" ~ path }}{% endmacro %}
+objectstorage-migrate-filesystem-job:
+  image: {{ DOCKER_IMAGE_OPENEDX }}
+  {%- if OBJSTORAGE_MIGRATE_RUN_AS_ROOT %}
+  user: "0"
+  {%- endif %}
+  environment:
+    AWS_ACCESS_KEY_ID: "{{ OPENEDX_AWS_ACCESS_KEY }}"
+    AWS_SECRET_ACCESS_KEY: "{{ OPENEDX_AWS_SECRET_ACCESS_KEY }}"
+  volumes:
+    - "{{ objstorage_src(OBJSTORAGE_MIGRATE_MEDIA_PATH) }}:/src/media:ro,z"
+    - "{{ objstorage_src(OBJSTORAGE_MIGRATE_MEDIA_PRIVATE_PATH) }}:/src/media-private:ro,z"
+    - "{{ objstorage_src(OBJSTORAGE_MIGRATE_ORA2_PATH) }}:/src/ora2:ro,z"
+    {%- if OBJSTORAGE_DISCOVERY_BUCKET_NAME %}
+    - "{{ objstorage_src(OBJSTORAGE_MIGRATE_DISCOVERY_MEDIA_PATH) }}:/src/discovery:ro,z"
+    {%- endif %}
+  depends_on: ["rustfs"]
+objectstorage-migrate-minio-job:
+  image: {{ DOCKER_IMAGE_OPENEDX }}
+  {%- if OBJSTORAGE_MIGRATE_RUN_AS_ROOT %}
+  user: "0"
+  {%- endif %}
+  environment:
+    AWS_ACCESS_KEY_ID: "{{ OPENEDX_AWS_ACCESS_KEY }}"
+    AWS_SECRET_ACCESS_KEY: "{{ OPENEDX_AWS_SECRET_ACCESS_KEY }}"
+    {%- if OBJSTORAGE_MIGRATE_MINIO_ENDPOINT %}
+    # tutor-minio used OPENEDX_AWS_ACCESS_KEY as MinIO's root user.
+    OBJSTORAGE_MIGRATE_MINIO_ACCESS_KEY: "{{ OPENEDX_AWS_ACCESS_KEY }}"
+    OBJSTORAGE_MIGRATE_MINIO_SECRET_KEY: "{{ OBJSTORAGE_MIGRATE_MINIO_SECRET_KEY }}"
+    {%- endif %}
+  {%- if not OBJSTORAGE_MIGRATE_MINIO_ENDPOINT %}
+  volumes:
+    - "{{ objstorage_src(OBJSTORAGE_MIGRATE_MINIO_DATA_PATH) }}:/src/minio:ro,z"
+  {%- endif %}
+  depends_on: ["rustfs"]
 {% endif %}

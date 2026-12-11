@@ -29,9 +29,15 @@ spec:
           image: {{ OBJSTORAGE_RUSTFS_DOCKER_IMAGE }}
           env:
             - name: RUSTFS_ACCESS_KEY
-              value: "{{ OPENEDX_AWS_ACCESS_KEY }}"
+              valueFrom:
+                secretKeyRef:
+                  name: objectstorage-credentials
+                  key: access-key
             - name: RUSTFS_SECRET_KEY
-              value: "{{ OPENEDX_AWS_SECRET_ACCESS_KEY }}"
+              valueFrom:
+                secretKeyRef:
+                  name: objectstorage-credentials
+                  key: secret-key
             - name: RUSTFS_VOLUMES
               value: "/data"
             - name: RUSTFS_ADDRESS

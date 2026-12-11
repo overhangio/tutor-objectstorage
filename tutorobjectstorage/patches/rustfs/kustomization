@@ -1,0 +1,23 @@
+{% if OBJSTORAGE_BACKEND == "rustfs" %}
+# rustfs credentials for the rustfs Deployment and every objectstorage Job,
+# referenced through secretKeyRef so they never appear in a Pod spec,
+# `kubectl get job/deploy -o yaml` or a job's command line.
+#
+# A generator (not a plain Secret) so that the Secret's name carries a hash
+# of its content: kustomize rewrites every secretKeyRef to that name, so
+# changing the credentials changes the rustfs pod template and rolls it,
+# like the LMS's hashed settings ConfigMaps. Jobs follow because `tutor k8s
+# do` renders them through kustomize. Labelled with the rustfs name so
+# `tutor k8s start rustfs` applies it; the plugin also applies it before
+# every `tutor k8s do` job (init included), see plugin.py.
+secretGenerator:
+- name: objectstorage-credentials
+  options:
+    labels:
+      app.kubernetes.io/name: rustfs
+      app.kubernetes.io/component: objectstorage-credentials
+  literals:
+  - {{ ("access-key=" ~ OPENEDX_AWS_ACCESS_KEY)|tojson }}
+  - {{ ("secret-key=" ~ OPENEDX_AWS_SECRET_ACCESS_KEY)|tojson }}
+  - {{ ("migrate-minio-secret-key=" ~ OBJSTORAGE_MIGRATE_MINIO_SECRET_KEY)|tojson }}
+{% endif %}

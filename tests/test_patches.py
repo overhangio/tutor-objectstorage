@@ -27,6 +27,7 @@ YAML_PATCHES = {
     "k8s-jobs",
     "k8s-services",
     "k8s-volumes",
+    "kustomization",
     "local-docker-compose-caddy-aliases",
     "local-docker-compose-cms-dependencies",
     "local-docker-compose-dev-services",
@@ -63,6 +64,8 @@ EXPECTED_EMPTY = {
     ("external_s3", "discovery-development-settings"),
     ("external_s3", "caddyfile"),
     ("azure", "k8s-volumes"),
+    ("azure", "kustomization"),
+    ("external_s3", "kustomization"),
 }
 
 
