@@ -759,14 +759,22 @@ def test_course_import_export_uses_private_bucket(
     assert fixed_params["ContentType"] == "application/gzip"
 
 
-# Scoped to the SHARED openedx-lms-common-settings fragment in isolation
-# (read_patch resolves shared/ before the per-backend files), so these don't
-# have to stand up the profile_image namespace the backend fragments need.
+# The common patch is rendered into BOTH the LMS and the Studio settings, which
+# is the point: Studio defines BLOCK_STRUCTURES_SETTINGS too. Only that block is
+# run here, so these don't have to stand up the rest of the common namespace.
+BLOCK_STRUCTURES_MARKER = "# The course block-structure cache"
+
+
+def read_block_structures_block() -> str:
+    patch = read_patch("openedx-common-settings")
+    return patch[patch.index(BLOCK_STRUCTURES_MARKER) :]
+
+
 def test_block_structure_cache_pinned_to_private_bucket_when_present(
     config: dict[str, t.Any], renderer: tutor_env.Renderer
 ) -> None:
     private_bucket = config["OBJSTORAGE_IMPORT_EXPORT_BUCKET_NAME"]
-    fragment = renderer.render_str(read_patch("openedx-lms-common-settings"))
+    fragment = renderer.render_str(read_block_structures_block())
     ns: dict[str, t.Any] = {"BLOCK_STRUCTURES_SETTINGS": {}}
     exec(fragment, ns)
 
@@ -781,7 +789,7 @@ def test_block_structure_patch_is_a_noop_when_setting_absent(
 ) -> None:
     """Teak-safe: no NameError and no key invented if the LMS release ever
     drops BLOCK_STRUCTURES_SETTINGS."""
-    fragment = renderer.render_str(read_patch("openedx-lms-common-settings"))
+    fragment = renderer.render_str(read_block_structures_block())
     ns: dict[str, t.Any] = {}
     exec(fragment, ns)  # must not raise
     assert "BLOCK_STRUCTURES_SETTINGS" not in ns

@@ -545,3 +545,11 @@ def test_k8s_do_jobs_apply_the_credentials_secret_first(monkeypatch: t.Any) -> N
     with click.Context(click.Command("init"), obj=K8sContext("/r")):
         commands.apply_credentials_secret_if_k8s()
     assert applied == []
+
+
+def test_verify_does_not_report_fields_that_pin_local_storage() -> None:
+    """The verify job mounts no media volume, so exists() on a field with its
+    own FileSystemStorage would always be False: a false "MISSING"."""
+    source = open(VERIFY_PY, encoding="utf-8").read()
+    guard = source.index("isinstance(field.storage, FileSystemStorage)")
+    assert guard < source.index("field.storage.exists")
