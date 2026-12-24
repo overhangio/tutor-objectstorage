@@ -48,3 +48,21 @@ from botocore.client import Config as BotoConfig # Importing explicitly just to 
 # to the BotoConfig fields each backend sets below, in case a given
 # django-storages version reads one but not the other.
 AWS_REQUEST_CHECKSUM_CALCULATION = "when_required"
+
+# The course block-structure cache (the `block-v1:...` blobs) is written
+# through BLOCK_STRUCTURES_SETTINGS["STORAGE_CLASS"]. When that key is
+# unset, edx-platform falls back to the *default* storage, which this
+# plugin points at the public OBJSTORAGE_BUCKET_NAME bucket - leaking a
+# cache that can include unreleased course sections. Pin it to the private
+# import/export bucket instead. These blobs are read server-side (never
+# served to browsers by URL), so a private, signed bucket is correct.
+#
+# In the common patch, not the LMS one: Studio defines this setting too, and
+# would otherwise read and write the cache in the public bucket. The guard
+# keeps this a no-op rather than a NameError if a release ever drops it.
+if "BLOCK_STRUCTURES_SETTINGS" in globals():
+    BLOCK_STRUCTURES_SETTINGS["STORAGE_CLASS"] = "storages.backends.s3boto3.S3Boto3Storage"
+    BLOCK_STRUCTURES_SETTINGS["STORAGE_KWARGS"] = {
+        "bucket_name": "{{ OBJSTORAGE_IMPORT_EXPORT_BUCKET_NAME }}",
+        "default_acl": None,
+    }

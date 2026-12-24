@@ -9,6 +9,7 @@ import os
 import sys
 
 from django.apps import apps
+from django.core.files.storage import FileSystemStorage
 from django.db import models
 
 SERVICE = os.environ.get("OBJSTORAGE_VERIFY_SERVICE", "lms")
@@ -70,6 +71,11 @@ for model, field in file_fields():
         rows.append((label, 0, [], f"ERROR: {exc}"))
         continue
     names = [n for n in names if not str(n).startswith(TEMPORARY_PREFIXES)]
+    if isinstance(field.storage, FileSystemStorage):
+        # The field pins local storage itself, so it never moved. This job has
+        # no media volume mounted: exists() would report every file missing.
+        rows.append((label, 0, [], "stored on local disk, not checked"))
+        continue
     check_names(label, names, field.storage.exists, NOT_MIGRATED.get(model._meta.label_lower, ""))
 
 if SERVICE == "lms":

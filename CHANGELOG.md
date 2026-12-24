@@ -4,6 +4,12 @@
 
 ## Unreleased
 
+- [Security] The course block-structure cache is now pinned to the private
+  bucket in Studio too. The setting was only applied to the LMS, so Studio
+  still resolved it to the default (public) bucket.
+- [Bugfix] `objectstorage-verify` no longer reports files as missing when
+  their field pins local storage (`FileSystemStorage`). The job has no media
+  volume mounted, so it could never find them.
 - [Feature] Migration tooling: `tutor local|k8s do objectstorage-migrate
   --from filesystem|minio` copies existing files into the `rustfs` backend,
   and `tutor local|k8s do objectstorage-verify` checks them afterwards
